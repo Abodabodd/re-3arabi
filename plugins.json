@@ -23,14 +23,14 @@
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/5TV.cs3",
         "status": 1,
-        "version": 2,
+        "version": 3,
         "name": "5TV",
         "internalName": "5TV",
         "authors": [
             "Abodabodd"
         ],
         "description": "",
-        "fileSize": 26624,
+        "fileSize": 28277,
         "repositoryUrl": "https://github.com/Abodabodd/re-3arabi",
         "language": "ar",
         "tvTypes": [
@@ -40,7 +40,7 @@
         ],
         "iconUrl": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/5TV/icon.png",
         "apiVersion": 1,
-        "fileHash": "sha256-581ad6f054700bdbad0cf8b1eab1cf5106584c114ddf5394be87563fb152213d"
+        "fileHash": "sha256-c6a3061cac406cc259c82996c07bcff9a8737e73228437832a67b799eb26009b"
     },
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Aflaam.cs3",
@@ -173,14 +173,14 @@
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Anime4up.cs3",
         "status": 1,
-        "version": 3,
+        "version": 4,
         "name": "Anime4up",
         "internalName": "Anime4up",
         "authors": [
             "Abodabodd"
         ],
         "description": "",
-        "fileSize": 44531,
+        "fileSize": 193556,
         "repositoryUrl": "https://github.com/Abodabodd/re-3arabi",
         "language": "ar",
         "tvTypes": [
@@ -190,7 +190,7 @@
         ],
         "iconUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTkVDfHjqUpRyrWJjW8wUHH87BhSO6B9uxI-B80sAy_AQ&s=10",
         "apiVersion": 1,
-        "fileHash": "sha256-4820460d88ce78e4a8ba0c95bd2a5db15159cc0229237d974fab62e3745b2774"
+        "fileHash": "sha256-c4eed860f38597823cb2feb4da00f1c18b0551623efbc23311435b09d27b6ec5"
     },
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Animerco.cs3",
@@ -216,14 +216,14 @@
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/AnimeRift.cs3",
         "status": 1,
-        "version": 2,
+        "version": 3,
         "name": "AnimeRift",
         "internalName": "AnimeRift",
         "authors": [
             "Abodabodd"
         ],
         "description": "⚠️ تنبيه: يُرجى استخدام VPN لتجنب حظر عنوان الـ IP الخاص بك",
-        "fileSize": 49807,
+        "fileSize": 43905,
         "repositoryUrl": "https://github.com/Abodabodd/re-3arabi",
         "language": "ar",
         "tvTypes": [
@@ -233,7 +233,7 @@
         ],
         "iconUrl": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/AnimeRift/icon.png",
         "apiVersion": 1,
-        "fileHash": "sha256-12863cdfb62b4bd57f0d8bf12d80733805cf5c281b6c5ede45c145864f0cc08c"
+        "fileHash": "sha256-5f3f44990d0ac7cd750773b5a971595ed393083bd1575fcae73501db208bf2de"
     },
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Animewitcher.cs3",
@@ -323,14 +323,14 @@
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/CimaClub.cs3",
         "status": 1,
-        "version": 2,
+        "version": 3,
         "name": "CimaClub",
         "internalName": "CimaClub",
         "authors": [
             "Abodabodd"
         ],
         "description": "سيرفرات الموقع بها ضعف احيانا اذا لم يفتح  غالبا المشكلة من الموقع",
-        "fileSize": 17362,
+        "fileSize": 17260,
         "repositoryUrl": "https://github.com/Abodabodd/re-3arabi",
         "language": "ar",
         "tvTypes": [
@@ -339,7 +339,7 @@
         ],
         "iconUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQX1z-0NYyzyEiFs4q7X9c8SSBR6kJtVl7f7A&s",
         "apiVersion": 1,
-        "fileHash": "sha256-a7322d3368dd9da08655653b936cd4a4232ad530f11e4bc39662998846133f7f"
+        "fileHash": "sha256-3013a271cc5849b1dbfc8b1bec7eaf8e88c435b7fe2efd198e8fbeb20e9728c2"
     },
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Cimalight.cs3",
@@ -517,14 +517,14 @@
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Faselhd.cs3",
         "status": 1,
-        "version": 6,
+        "version": 7,
         "name": "Faselhd",
         "internalName": "Faselhd",
         "authors": [
             "Abodabodd"
         ],
         "description": "",
-        "fileSize": 58844,
+        "fileSize": 61060,
         "repositoryUrl": "https://github.com/Abodabodd/re-3arabi",
         "language": "ar",
         "tvTypes": [
@@ -533,7 +533,7 @@
         ],
         "iconUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ03aoQBNDy_Hkm5MUGGvluPvK7To7BdGiSnzQn7WJ3fQ&s=10",
         "apiVersion": 1,
-        "fileHash": "sha256-feb3c35b52d437d5e501c547d757e2896613decd213c87f12745e90746254f87"
+        "fileHash": "sha256-8d18d13ba1e30f5ec41de4434d946ec65391df9e4e386492d7ad90bc76d70907"
     },
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Krmzy.cs3",
@@ -555,6 +555,27 @@
         "iconUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRwTnAJOvyri3uHzHxjkEdlaBBKs8MAvIuJtFmCoo9u5qYiuFpHZjcl6tDi&s=10",
         "apiVersion": 1,
         "fileHash": "sha256-2cf8fd4fdd8840bd3e785c07fb43e00f2cfb45f3a6201304549c9a07efacddac"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/LarozaTv.cs3",
+        "status": 1,
+        "version": 1,
+        "name": "LarozaTv",
+        "internalName": "LarozaTv",
+        "authors": [
+            "Abodabodd"
+        ],
+        "description": "",
+        "fileSize": 157957,
+        "repositoryUrl": "https://github.com/Abodabodd/re-3arabi",
+        "language": "ar",
+        "tvTypes": [
+            "Movie",
+            "tvTypes"
+        ],
+        "iconUrl": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/LarozaTv/icon.jpg",
+        "apiVersion": 1,
+        "fileHash": "sha256-4962ce93dc999ca22383227a1a8f98938892fcaada11f1292b4929f6a8ea2878"
     },
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Lodynet.cs3",
@@ -670,14 +691,14 @@
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Shahid4u.cs3",
         "status": 1,
-        "version": 3,
+        "version": 5,
         "name": "Shahid4u",
         "internalName": "Shahid4u",
         "authors": [
             "Abodabodd"
         ],
         "description": "",
-        "fileSize": 36552,
+        "fileSize": 173855,
         "repositoryUrl": "https://github.com/Abodabodd/re-3arabi",
         "language": "ar",
         "tvTypes": [
@@ -686,7 +707,7 @@
         ],
         "iconUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS3Ig85ZYdRsjDw--peeI2RsBqOWmvnmvKKsT4UONdPMQ&s=10",
         "apiVersion": 1,
-        "fileHash": "sha256-00a54b90e58154fd0e2fe6f603264b3c0896be7b3ea99318494709d35bd3dafb"
+        "fileHash": "sha256-0afb04c4aa15a73d77578397fefb1d6af842b8afbe99f962a63f305a2c2778a9"
     },
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Shahidwbas.cs3",
@@ -775,14 +796,14 @@
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/TuniflexBlog.cs3",
         "status": 1,
-        "version": 2,
+        "version": 4,
         "name": "TuniflexBlog",
         "internalName": "TuniflexBlog",
         "authors": [
             "Abodabodd"
         ],
         "description": "",
-        "fileSize": 20750,
+        "fileSize": 32888,
         "repositoryUrl": "https://github.com/Abodabodd/re-3arabi",
         "language": "ar",
         "tvTypes": [
@@ -792,7 +813,7 @@
         ],
         "iconUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSo47ccjaIfUnxJjGujQd6qTKTZH70W6LFeaFXht5TE8w&s",
         "apiVersion": 1,
-        "fileHash": "sha256-01f4cc4c73eb0a7e84809cca3dd0abdfae1833240976c2eb25c8083cd0336534"
+        "fileHash": "sha256-ef58a260d9e8e4f3871aaa19b746f8f4c62e314b5a6d498905137e39d03ccdde"
     },
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Tuniflix.cs3",
@@ -905,14 +926,14 @@
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Witanime.cs3",
         "status": 1,
-        "version": 3,
+        "version": 4,
         "name": "Witanime",
         "internalName": "Witanime",
         "authors": [
             "Abodabodd"
         ],
         "description": "",
-        "fileSize": 106282,
+        "fileSize": 96200,
         "repositoryUrl": "https://github.com/Abodabodd/re-3arabi",
         "language": "ar",
         "tvTypes": [
@@ -921,19 +942,19 @@
         ],
         "iconUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ7AH2oC7LwumXRpHM8_WLpIFvDIfmS67jkjlhsCKpPaZdqcneigzUQX4g&s=10",
         "apiVersion": 1,
-        "fileHash": "sha256-02cedcc7f14db657f5ae0482edaecfa909b98cff27828b8474b006dde458a595"
+        "fileHash": "sha256-eff5c5c9b9fabbbd3935ef4238393ec4619ae1b21d206dd6350cb3faefe43be0"
     },
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Yacintv.cs3",
         "status": 1,
-        "version": 4,
+        "version": 6,
         "name": "Yacintv",
         "internalName": "Yacintv",
         "authors": [
             "Abodabodd"
         ],
         "description": "",
-        "fileSize": 32134,
+        "fileSize": 34864,
         "repositoryUrl": "https://github.com/Abodabodd/re-3arabi",
         "language": "ar",
         "tvTypes": [
@@ -943,7 +964,7 @@
         ],
         "iconUrl": "https://yt3.googleusercontent.com/ulm35tweg3do5istps0TgCjMmJSVczGUL2NIrXMwI1DDRi5ty29BIzQSUHVgqZN5CSo1PHhiA6M=s900-c-k-c0x00ffffff-no-rj",
         "apiVersion": 1,
-        "fileHash": "sha256-bcc4906d2ffa43251e5aa057d32b9d1d98675f21797d4afe91381c23f31c26bc"
+        "fileHash": "sha256-f25c1ba468fb7b8889a6df4bfef817ebb229653dc18739b47fcbff3f0baa1aec"
     },
     {
         "url": "https://raw.githubusercontent.com/Abodabodd/re-3arabi/builds/Youtube.cs3",
