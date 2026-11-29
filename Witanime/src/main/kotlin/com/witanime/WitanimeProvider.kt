@@ -545,8 +545,6 @@ class WitAnime : MainAPI() {
 
                         if (gateResult.success && !embedUrl.isNullOrBlank()) {
                             Log.i(TAG, "سيرفر [${server.label}] تم فك الرابط بنجاح: $embedUrl")
-
-                            // توجيه روابط Mega مباشرة إلى MegaExtractor بدلاً من الـ WebView
                             if (embedUrl.contains("mega.nz") || embedUrl.contains("mega.co.nz")) {
                                 try {
                                     MegaExtractor().getUrl(embedUrl, finalWatchUrl, subtitleCallback) { link ->
