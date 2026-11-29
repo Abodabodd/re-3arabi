@@ -9,6 +9,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.Qualities
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,11 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.net.URI
 
+@Serializable
+data class WatchMediaResponse(
+    @SerialName("play") val play: String? = null
+)
+
 class Anime4up : MainAPI() {
     override var mainUrl = "https://w1.anime4up.rest"
     override var name = "Anime4Up"
@@ -28,6 +34,7 @@ class Anime4up : MainAPI() {
     private var savedCookies: String? = null
     private val cfMutex = Mutex()
     private val userAgent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36"
+    private val megaRegex = Regex("""mega\.(?:nz|co\.nz)/""", RegexOption.IGNORE_CASE)
 
     private fun log(tag: String, msg: String) {
         println("Anime4upDebug | [$tag] -> $msg")
@@ -237,7 +244,11 @@ class Anime4up : MainAPI() {
     data class Share4maxMirror(@SerialName("link") val link: String?, @SerialName("driver") val driver: String?)
 
     @Serializable
-    data class Share4maxQuality(@SerialName("label") val label: String?, @SerialName("mirrors") val mirrors: List<Share4maxMirror>?)
+    data class Share4maxQuality(
+        @SerialName("label") val label: String?,
+        @SerialName("resolution") val resolution: String?,
+        @SerialName("mirrors") val mirrors: List<Share4maxMirror>?
+    )
 
     @Serializable
     data class Share4maxStreamsData(@SerialName("data") val data: List<Share4maxQuality>?)
@@ -251,18 +262,15 @@ class Anime4up : MainAPI() {
     @Serializable
     data class Share4maxInitialPage(@SerialName("version") val version: String?)
 
-    private suspend fun processMegabox(url: String, referer: String): List<String> {
-        val extractedIframes = mutableListOf<String>()
+    private data class MirrorInfo(val url: String, val driver: String?, val quality: Int)
 
+    private suspend fun processMegabox(url: String, referer: String): List<MirrorInfo> {
+        val out = mutableListOf<MirrorInfo>()
         try {
-            val targetUrl = url
-            val initialResponse = safeGet(targetUrl, referer = referer)
-            val soup = initialResponse.document
+            val soup = safeGet(url, referer = referer).document
             val version = soup.selectFirst("script[data-page=app]")?.html()?.let {
                 parseJson<Share4maxInitialPage>(it).version
-            }
-
-            if (version == null) return emptyList()
+            } ?: return emptyList()
 
             val inertiaHeaders = mapOf(
                 "X-Inertia" to "true",
@@ -271,26 +279,37 @@ class Anime4up : MainAPI() {
                 "X-Inertia-Version" to version,
                 "X-Requested-With" to "XMLHttpRequest"
             )
-            val streamResponse = safeGet(targetUrl, referer = referer, customHeaders = inertiaHeaders)
-            val streamJson = parseJson<Share4maxInertiaResponse>(streamResponse.text)
+            val json = parseJson<Share4maxInertiaResponse>(
+                safeGet(url, referer = referer, customHeaders = inertiaHeaders).text
+            )
 
-            streamJson.props?.streams?.data?.forEach { qualityLevel ->
-                qualityLevel.mirrors?.forEach { mirror ->
-                    mirror.link?.let { link ->
-                        val finalUrl = if (link.startsWith("//")) "https:$link" else link
-                        extractedIframes.add(finalUrl)
-                    }
+            json.props?.streams?.data?.forEach { q ->
+                val height = q.resolution?.substringAfter('x')?.toIntOrNull()
+                    ?: Regex("""(\d{3,4})p""").find(q.label.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+                val quality = height?.let { heightToQuality(it) } ?: Qualities.Unknown.value
+                q.mirrors?.forEach { m ->
+                    val link = m.link ?: return@forEach
+                    out.add(MirrorInfo(if (link.startsWith("//")) "https:$link" else link, m.driver, quality))
                 }
             }
         } catch (e: Exception) {
             e.printStackTrace()
         }
+        return out
+    }
 
-        return extractedIframes
+    private fun heightToQuality(h: Int): Int = when {
+        h >= 2160 -> Qualities.P2160.value
+        h >= 1440 -> Qualities.P1440.value
+        h >= 1080 -> Qualities.P1080.value
+        h >= 720 -> Qualities.P720.value
+        h >= 480 -> Qualities.P480.value
+        h >= 360 -> Qualities.P360.value
+        else -> Qualities.P240.value
     }
 
     /**
-     * دالة مخصصة لاستخراج السيرفرات الداخلية (VnxPlayer / Anime4up-S1 / m3u8) والترجمة
+     * دالة مخصصة لاستخراج السيرفرات الداخلية (VnxPlayer / Anime4up-S1 / S4 / m3u8) والترجمة.
      */
     private suspend fun processVnxPlayer(
         serverUrl: String,
@@ -301,80 +320,67 @@ class Anime4up : MainAPI() {
         return try {
             val res = safeGet(serverUrl, referer = referer)
             val html = res.text
+
             val subRegex = Regex("""["']file["']\s*:\s*["']([^"']+\.vtt[^"']*)["']""")
             subRegex.findAll(html).forEach { match ->
-                val subUrl = match.groupValues[1]
-                subtitleCallback.invoke(
-                    SubtitleFile(
-                        lang = "Arabic",
-                        url = subUrl
-                    )
-                )
+                subtitleCallback.invoke(SubtitleFile(lang = "Arabic", url = match.groupValues[1]))
             }
+
             val streamRegex = Regex("""let\s+streamUrl\s*=\s*["']([^"']+)["']""")
             val streamUrl = streamRegex.find(html)?.groupValues?.get(1) ?: return false
-            try {
-                val m3u8Res = app.get(streamUrl, headers = mapOf("Referer" to mainUrl), timeout = 15).text
-                if (m3u8Res.contains("#EXTM3U")) {
-                    val lines = m3u8Res.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                    var foundQualities = false
 
-                    for (i in lines.indices) {
-                        val line = lines[i]
-                        if (line.startsWith("#EXT-X-STREAM-INF")) {
-                            val resMatch = Regex("""RESOLUTION=\d+x(\d+)""").find(line)
-                            val nameMatch = Regex("""NAME="([^"]+)"""").find(line)
-                            val qualityLabel = nameMatch?.groupValues?.get(1)
-                                ?: resMatch?.groupValues?.get(1)?.let { "${it}p" }
-                                ?: "Auto"
+            val playerOrigin = URI(serverUrl).let { "${it.scheme}://${it.host}" }
+            val hlsHeaders = mapOf(
+                "Referer" to "$playerOrigin/",
+                "Origin" to playerOrigin,
+                "User-Agent" to userAgent
+            )
 
-                            if (i + 1 < lines.size && !lines[i + 1].startsWith("#")) {
-                                var qualityUrl = lines[i + 1]
-                                if (!qualityUrl.startsWith("http")) {
-                                    qualityUrl = URI(streamUrl).resolve(qualityUrl).toString()
-                                }
+            val m3u8Text = runCatching {
+                app.get(streamUrl, headers = hlsHeaders, timeout = 15).text
+            }.getOrNull().orEmpty()
 
-                                foundQualities = true
-                                callback.invoke(
-                                    newExtractorLink(
-                                        name = "Anime4Up",
-                                        source = "Anime4Up ($qualityLabel)",
-                                        url = qualityUrl,
-                                        type = ExtractorLinkType.M3U8
-                                    )
-                                )
-                            }
-                        }
-                    }
+            var foundQualities = false
+            if (m3u8Text.contains("#EXT-X-STREAM-INF")) {
+                val lines = m3u8Text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                for (i in lines.indices) {
+                    val line = lines[i]
+                    if (!line.startsWith("#EXT-X-STREAM-INF")) continue
+                    val next = lines.getOrNull(i + 1)?.takeIf { !it.startsWith("#") } ?: continue
 
-                    if (!foundQualities) {
-                        callback.invoke(
-                            newExtractorLink(
-                                name = "Anime4Up",
-                                source = "Anime4Up (Auto)",
-                                url = streamUrl,
-                                type = ExtractorLinkType.M3U8
-                            )
-                        )
-                    }
-                } else {
+                    val height = Regex("""RESOLUTION=\d+x(\d+)""").find(line)
+                        ?.groupValues?.get(1)?.toIntOrNull()
+                    val qualityUrl = if (next.startsWith("http")) next
+                    else URI(streamUrl).resolve(next).toString()
+
+                    foundQualities = true
                     callback.invoke(
                         newExtractorLink(
-                            name = "Anime4Up",
-                            source = "Anime4Up",
-                            url = streamUrl,
+                            source = name,
+                            name = "$name (${height?.let { "${it}p" } ?: "Auto"})",
+                            url = qualityUrl,
                             type = ExtractorLinkType.M3U8
-                        )
+                        ) {
+                            this.referer = "$playerOrigin/"
+                            this.quality = height?.let { heightToQuality(it) } ?: Qualities.Unknown.value
+                            this.headers = hlsHeaders
+                        }
                     )
                 }
-            } catch (e: Exception) {
+            }
+
+            if (!foundQualities) {
                 callback.invoke(
                     newExtractorLink(
-                        name = "Anime4Up",
-                        source = "Anime4Up",
+                        source = name,
+                        name = "$name (Auto)",
                         url = streamUrl,
                         type = ExtractorLinkType.M3U8
-                    )
+                    ) {
+                        this.referer = "$playerOrigin/"
+                        this.quality = Qualities.Unknown.value
+                        this.headers = hlsHeaders
+                    }
                 )
             }
             true
@@ -389,31 +395,126 @@ class Anime4up : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val doc = safeGet(data).document
+        val res = safeGet(data)
+        val finalUrl = res.url
+        val doc = res.document
+
+        val uri = URI(finalUrl)
+        val origin = "${uri.scheme}://${uri.host}"
+        val endpoint = if (finalUrl.contains("?")) {
+            "${finalUrl.substringBefore("?")}?a4sl_media=1"
+        } else {
+            "${finalUrl.trimEnd('/')}/?a4sl_media=1"
+        }
+
+        val episodeId = doc.selectFirst("#ep-comments")?.attr("data-ep")
+            ?: Regex("""episodeId\s*=\s*(\d+)""").find(doc.html())?.groupValues?.get(1)
+
         val seenLinks = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-        val semaphore = Semaphore(6)
+        val semaphore = Semaphore(8)
+        suspend fun processSingleLink(
+            targetUrl: String,
+            serverName: String?,
+            quality: Int = 0,
+            customReferer: String? = null
+        ) {
+            if (targetUrl.isBlank() || !seenLinks.add(targetUrl)) return
+
+            val effectiveReferer = customReferer ?: finalUrl
+
+            val qCallback: (ExtractorLink) -> Unit = { link ->
+                if (quality > 0 && link.quality <= 0) link.quality = quality
+                if (customReferer != null && (link.referer.isNullOrBlank() || link.referer == finalUrl)) {
+                    link.referer = customReferer
+                }
+                callback(link)
+            }
+
+            if (megaRegex.containsMatchIn(targetUrl)) {
+                try {
+                    ArabicMegaNzExtractor().getUrl(targetUrl, effectiveReferer, subtitleCallback, qCallback)
+                } catch (e: Exception) {
+                    log("MEGA", "Failed on $targetUrl: $e")
+                }
+                return
+            }
+
+            var linkEmitted = false
+            val interceptedCallback: (ExtractorLink) -> Unit = { link ->
+                linkEmitted = true
+                qCallback(link)
+            }
+
+            try {
+                UniversalExtractor.extract(targetUrl, effectiveReferer, subtitleCallback, interceptedCallback, serverName)
+            } catch (e: Exception) {
+                log("UNIVERSAL", "Failed on $targetUrl: $e")
+            }
+
+            if (!linkEmitted) {
+                try {
+                    val loaded = loadExtractor(targetUrl, effectiveReferer, subtitleCallback, interceptedCallback)
+                    if (loaded) linkEmitted = true
+                } catch (e: Exception) {}
+            }
+
+            if (!linkEmitted) {
+                try {
+                    processVnxPlayer(targetUrl, effectiveReferer, subtitleCallback, callback)
+                } catch (e: Exception) {}
+            }
+        }
 
         supervisorScope {
             val watchTasks = doc.select("ul#episode-servers li[data-watch]").map { li ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
                         try {
-                            val serverUrl = li.attr("data-watch")
-                            val linksToProcess = if (serverUrl.contains("share4max") || serverUrl.contains("megamax")) {
-                                processMegabox(serverUrl, data)
-                            } else {
-                                listOf(serverUrl)
+                            val rawWatch = li.attr("data-watch").trim()
+                            val serverName = li.selectFirst(".watch-server-name")?.text()?.trim()
+                            var serverUrl: String? = null
+
+                            if (rawWatch.startsWith("http://") || rawWatch.startsWith("https://")) {
+                                serverUrl = rawWatch
+                            } else if (rawWatch.isNotEmpty() && episodeId != null) {
+                                val apiHeaders = mapOf(
+                                    "Origin" to origin,
+                                    "Referer" to finalUrl,
+                                    "Accept" to "application/json",
+                                    "Content-Type" to "application/x-www-form-urlencoded;charset=UTF-8",
+                                    "X-Requested-With" to "XMLHttpRequest",
+                                    "User-Agent" to userAgent
+                                )
+
+                                val apiRes = app.post(
+                                    endpoint,
+                                    headers = apiHeaders,
+                                    data = mapOf(
+                                        "ep" to episodeId,
+                                        "kind" to "watch",
+                                        "id" to rawWatch
+                                    )
+                                ).parsedSafe<WatchMediaResponse>()
+
+                                serverUrl = apiRes?.play
                             }
 
-                            linksToProcess.forEach { link ->
-                                if (link.isNotBlank() && seenLinks.add(link)) {
-                                    val loaded = loadExtractor(link, data, subtitleCallback, callback)
-                                    if (!loaded) {
-                                        processVnxPlayer(link, data, subtitleCallback, callback)
+                            if (!serverUrl.isNullOrBlank()) {
+                                if (serverUrl.contains("share4max") || serverUrl.contains("megamax")) {
+                                    processMegabox(serverUrl, finalUrl).forEach { m ->
+                                        processSingleLink(
+                                            targetUrl = m.url,
+                                            serverName = m.driver ?: serverName,
+                                            quality = m.quality,
+                                            customReferer = serverUrl // <-- استخدام رابط megamax كـ Referer
+                                        )
                                     }
+                                } else {
+                                    processSingleLink(serverUrl, serverName)
                                 }
                             }
                         } catch (e: Exception) {
+                            e.printStackTrace()
                         }
                     }
                 }
@@ -424,15 +525,12 @@ class Anime4up : MainAPI() {
                     semaphore.withPermit {
                         try {
                             val downloadLink = tr.selectFirst("td.td-link a")?.attr("href")
+                            val serverName = tr.selectFirst("td.td-server .server-name")?.text()?.trim()
 
-                            if (!downloadLink.isNullOrBlank() && seenLinks.add(downloadLink)) {
-                                val loaded = loadExtractor(downloadLink, data, subtitleCallback, callback)
-                                if (!loaded) {
-                                    processVnxPlayer(downloadLink, data, subtitleCallback, callback)
-                                }
+                            if (!downloadLink.isNullOrBlank() && downloadLink.startsWith("http")) {
+                                processSingleLink(downloadLink, serverName)
                             }
-                        } catch (e: Exception) {
-                        }
+                        } catch (e: Exception) {}
                     }
                 }
             }
