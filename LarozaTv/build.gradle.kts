@@ -1,4 +1,4 @@
-version = 19
+version = 0
 
 cloudstream {
     description = ""
@@ -12,5 +12,5 @@ cloudstream {
         "tvTypes"
     )
 
-    iconUrl = "https://lodynet.watch/wp-content/themes/Lodynet2020/Img/Logo.webp"
+    iconUrl = "https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/LarozaTv/icon.jpg"
 }
