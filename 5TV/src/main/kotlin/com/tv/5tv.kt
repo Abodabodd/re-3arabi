@@ -1,9 +1,11 @@
 package com.tv
+
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import com.lagradost.cloudstream3.utils.loadExtractor
 import com.lagradost.cloudstream3.utils.Qualities
+import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import kotlinx.coroutines.async
@@ -11,8 +13,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.net.URL
 
+
+
 class FiveTVProvider : MainAPI() {
-    override var mainUrl = "https://new61.5tv.lol"
+    override var mainUrl = "https://5tv.rest"
     override var name = "5TV"
     override var lang = "ar"
     override val hasMainPage = true
@@ -297,7 +301,12 @@ class FiveTVProvider : MainAPI() {
         return null
     }
 
-    data class ServerTarget(val name: String, val url: String, val isDownload: Boolean)
+    data class ServerTarget(
+        val name: String,
+        val url: String,
+        val isDownload: Boolean,
+        val serverId: String = ""
+    )
 
     override suspend fun loadLinks(
         data: String,
@@ -305,27 +314,43 @@ class FiveTVProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document = try {
-            app.get(data, headers = browserHeaders).document
+        val pageRes = try {
+            app.get(data, headers = browserHeaders)
         } catch (_: Exception) {
             return false
         }
 
-        val targets = mutableListOf<ServerTarget>()
-        val seenUrls = mutableSetOf<String>()
+        val document = pageRes.document
+        val pageCookies = pageRes.cookies
 
-        val iframeSrc = document.selectFirst(".ftv-player-iframe")?.attr("src")?.trim() ?: ""
-        if (iframeSrc.isNotEmpty() && !seenUrls.contains(iframeSrc)) {
-            targets.add(ServerTarget("Direct Player", iframeSrc, false))
-            seenUrls.add(iframeSrc)
+        val pageUri = URL(data)
+        val baseUrl = "${pageUri.protocol}://${pageUri.host}"
+
+        val mediaSection = document.selectFirst("section.ftv-media-servers")
+        val objectId = mediaSection?.attr("data-history-object-id")?.trim().orEmpty()
+        val ajaxPath = mediaSection?.attr("data-history-ajax")?.trim().orEmpty()
+            .ifEmpty { "/wp-admin/admin-ajax.php" }
+        val ajaxUrl = if (ajaxPath.startsWith("http")) {
+            ajaxPath
+        } else {
+            "$baseUrl${if (ajaxPath.startsWith("/")) "" else "/"}$ajaxPath"
         }
 
-        document.select(".ftv-watch-tabs button[data-server-url]").forEach { tab ->
+        val targets = mutableListOf<ServerTarget>()
+        val seenKeys = mutableSetOf<String>()
+
+        val iframeSrc = document.selectFirst(".ftv-player-iframe")?.attr("src")?.trim() ?: ""
+        if (iframeSrc.isNotEmpty() && iframeSrc != "about:blank" && seenKeys.add(iframeSrc)) {
+            targets.add(ServerTarget("Direct Player", iframeSrc, false))
+        }
+
+        document.select(".ftv-watch-tabs button.ftv-watch-tab").forEach { tab ->
             val u = tab.attr("data-server-url").trim()
+            val serverId = tab.attr("data-server-id").trim()
             val name = tab.selectFirst("strong")?.text()?.trim() ?: "Stream"
-            if (u.isNotEmpty() && !seenUrls.contains(u)) {
-                targets.add(ServerTarget(name, u, false))
-                seenUrls.add(u)
+            val key = serverId.ifEmpty { u }
+            if ((u.isNotEmpty() || serverId.isNotEmpty()) && seenKeys.add(key)) {
+                targets.add(ServerTarget(name, u, false, serverId))
             }
         }
 
@@ -333,9 +358,8 @@ class FiveTVProvider : MainAPI() {
             val u = link.attr("href").trim()
             val parentArticle = link.parents().firstOrNull { it.hasClass("ftv-download-server") }
             val name = parentArticle?.selectFirst("strong")?.text()?.trim() ?: "Download"
-            if (u.isNotEmpty() && !seenUrls.contains(u)) {
+            if (u.isNotEmpty() && seenKeys.add(u)) {
                 targets.add(ServerTarget(name, u, true))
-                seenUrls.add(u)
             }
         }
 
@@ -343,6 +367,37 @@ class FiveTVProvider : MainAPI() {
             targets.map { target ->
                 async {
                     var serverUrl = target.url
+
+                    if (!target.isDownload && objectId.isNotEmpty() && target.serverId.isNotEmpty()) {
+                        try {
+                            val ajaxRes = app.post(
+                                url = ajaxUrl,
+                                headers = mapOf(
+                                    "User-Agent" to (browserHeaders["User-Agent"] ?: ""),
+                                    "Origin" to baseUrl,
+                                    "Referer" to data,
+                                    "Accept" to "*/*"
+                                ),
+                                data = mapOf(
+                                    "action" to "ftv_71_access_url",
+                                    "object_id" to objectId,
+                                    "server_id" to target.serverId,
+                                    "server_type" to "watch"
+                                ),
+                                cookies = pageCookies,
+                                timeout = 10
+                            )
+                            val json = JSONObject(ajaxRes.text)
+                            if (json.optBoolean("success")) {
+                                val signedUrl = json.optJSONObject("data")?.optString("url")?.trim().orEmpty()
+                                if (signedUrl.isNotEmpty()) {
+                                    serverUrl = signedUrl
+                                }
+                            }
+                        } catch (_: Exception) {}
+                    }
+
+                    if (serverUrl.isEmpty()) return@async
 
                     if (serverUrl.contains("dsvplay.com")) {
                         serverUrl = serverUrl.replace("dsvplay.com", "playmogo.com")
@@ -413,7 +468,6 @@ class FiveTVProvider : MainAPI() {
                                     val workingHeaders = verifyAndGetHeaders(videoUrl, domain)
 
                                     if (workingHeaders != null) {
-                                        val isM3u8 = videoUrl.contains(".m3u8")
                                         callback(
                                             newExtractorLink(
                                                 source = name,
