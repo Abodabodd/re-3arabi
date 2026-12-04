@@ -646,7 +646,28 @@ class YacineTVProvider : MainAPI() {
             return@withContext false
         }
 
-        val responseData = fetchYacine("channel/${linkData.id}")
+        val channelPath = "channel/${linkData.id}"
+        val savedHttpUrl = getSavedApiUrl().replaceFirst("https://", "http://", ignoreCase = true)
+        val mainHttpUrl = mainUrl.replaceFirst("https://", "http://", ignoreCase = true)
+        val initialEndpoints = listOf(savedHttpUrl, mainHttpUrl, fallbackUrl).distinct()
+
+        var responseData: YacineResponse? = null
+        for (baseUrl in initialEndpoints) {
+            val res = executeYacineRequest(baseUrl, channelPath)
+            if (res != null) {
+                responseData = res
+                break
+            }
+        }
+
+        if (responseData == null) {
+            val newDynamicUrl = syncDynamicApiUrl()
+            val newHttpUrl = newDynamicUrl.replaceFirst("https://", "http://", ignoreCase = true)
+            if (!initialEndpoints.contains(newHttpUrl)) {
+                responseData = executeYacineRequest(newHttpUrl, channelPath)
+            }
+        }
+
         val streams = responseData?.data ?: return@withContext false
 
         streams.forEachIndexed { index, stream ->
