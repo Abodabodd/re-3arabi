@@ -131,13 +131,17 @@ class tunProvider : MainAPI() {
         var targetPlayerUrl = if (url.contains("/p/")) {
             url
         } else {
-            val linkElement = doc.selectFirst("a[href*=\"/p/\"]")
+            val linkElement = doc.selectFirst(".post-body a[href*=\"/p/\"]")
+                ?: doc.selectFirst("a[href*=\"/p/\"]:not([href*=\"about-us\"]):not([href*=\"dmca\"])")
             linkElement?.attr("href") ?: ""
         }
 
         if (targetPlayerUrl.startsWith("/")) {
             targetPlayerUrl = mainUrl + targetPlayerUrl
         }
+        targetPlayerUrl = targetPlayerUrl
+            .replace("playertunflix.blogspot.com", "tunflixmovie.blogspot.com")
+            .replace("tunfliix.blogspot.com", "tunflixmovie.blogspot.com")
 
         if (targetPlayerUrl.isEmpty()) {
             return null
@@ -159,7 +163,7 @@ class tunProvider : MainAPI() {
                 title.contains(" s3", ignoreCase = true) ||
                 title.contains(" s4", ignoreCase = true) ||
                 title.contains(" s5", ignoreCase = true) ||
-                episodesList.size > 1 // إذا عثر السكربت على أكثر من حلقة يتم التحويل تلقائياً لمسلسل
+                episodesList.size > 1
 
         if (episodesList.isNotEmpty()) {
             if (isSeries) {
@@ -190,7 +194,6 @@ class tunProvider : MainAPI() {
 
         return null
     }
-
     private fun parseEpisodesFlexible(htmlContent: String): List<ParsedEpisode> {
         val list = mutableListOf<ParsedEpisode>()
 
