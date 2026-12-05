@@ -1,4 +1,4 @@
-version = 2
+version = 3
 
 cloudstream {
     description = "سيرفرات الموقع بها ضعف احيانا اذا لم يفتح  غالبا المشكلة من الموقع"
