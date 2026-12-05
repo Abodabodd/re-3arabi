@@ -167,9 +167,8 @@ class CimaClub : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val tag = "CimaClub"
-        val response = app.post(
+        val response = app.get(
             data,
-            data = mapOf("watch" to "1"),
             headers = mapOf("Referer" to data)
         )
         val document = response.document
