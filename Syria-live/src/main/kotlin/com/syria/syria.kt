@@ -279,7 +279,7 @@ class SyriaLiveProvider : MainAPI() {
                                 val finalName = if (stream.subName != null) "$sName - ${stream.subName}" else sName
                                 callback.invoke(
                                     newExtractorLink(
-                                        source = this@GetKooraProvider.name,
+                                        source = this@SyriaLiveProvider.name,
                                         name = finalName,
                                         url = stream.url,
                                         type = stream.type
@@ -310,7 +310,7 @@ class SyriaLiveProvider : MainAPI() {
                             val finalName = stream.subName ?: "البث المباشر"
                             callback.invoke(
                                 newExtractorLink(
-                                    source = this@GetKooraProvider.name,
+                                    source = this@SyriaLiveProvider.name,
                                     name = finalName,
                                     url = stream.url,
                                     type = stream.type
