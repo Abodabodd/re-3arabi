@@ -25,6 +25,8 @@ class FullMatchShowsProvider(private val context: Context) : MainAPI() {
     override val hasMainPage = true
     override val supportedTypes = setOf(TvType.Movie)
 
+    private val postSelector = "article.bloglo-article, ul#posts-container li.post-item"
+
     private val categories = listOf(
         MainCategory("England - Premier League", "$mainUrl/leagues/premier-league/", "show_eng_premier"),
         MainCategory("England - ChampionShip", "$mainUrl/leagues/championship/", "show_eng_championship"),
@@ -50,7 +52,6 @@ class FullMatchShowsProvider(private val context: Context) : MainAPI() {
         MainCategory("Extras - Turkish Super Lig", "$mainUrl/leagues/turkish-super-lig/", "show_ext_turkish")
     )
 
-
     private fun isCategoryEnabled(category: MainCategory): Boolean {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         return prefs.getBoolean(category.key, false)
@@ -58,7 +59,7 @@ class FullMatchShowsProvider(private val context: Context) : MainAPI() {
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val document = app.get(if (page == 1) mainUrl else "$mainUrl/page/$page/").document
-        val mainPageItems = parsePostItems(document.select("ul#posts-container li.post-item"))
+        val mainPageItems = parsePostItems(document.select(postSelector))
 
         val lists = mutableListOf(
             HomePageList("Latest Matches", mainPageItems)
@@ -72,8 +73,10 @@ class FullMatchShowsProvider(private val context: Context) : MainAPI() {
                         return@forEach
                     }
                     val catDoc = app.get(category.url).document
-                    val items = parsePostItems(catDoc.select("ul#posts-container li.post-item"))
-                    lists.add(HomePageList(category.name, items.take(10)))
+                    val items = parsePostItems(catDoc.select(postSelector))
+                    if (items.isNotEmpty()) {
+                        lists.add(HomePageList(category.name, items.take(10)))
+                    }
                 } catch (e: Exception) {
                     logError(e)
                 }
@@ -86,17 +89,28 @@ class FullMatchShowsProvider(private val context: Context) : MainAPI() {
     override suspend fun load(url: String): LoadResponse? {
         val document = app.get(url).document
 
-        val title = document.selectFirst("h1.post-title.entry-title")?.text() ?: return null
-        val posterUrl = fixUrl(document.selectFirst("figure.single-featured-image img")?.attr("src") ?: "")
-        val plot = document.select("div.entry-content.entry.clearfix p").joinToString("\n") { it.text().trim() }
-        val tags = document.select("div.post-bottom-meta.post-bottom-tags a").map { it.text().trim() }
+        val title = document.selectFirst("h1.entry-title, h1.post-title.entry-title")?.text() ?: return null
+        val posterUrl = fixUrl(
+            document.selectFirst("meta[property=og:image]")?.attr("content")
+                ?: document.selectFirst("article .entry-media img, figure.single-featured-image img, .post-thumb img")?.attr("src")
+                ?: ""
+        )
+        val plot = document.select("div.entry-content p").joinToString("\n") { it.text().trim() }
+        val tags = document.select("a[rel=tag], .entry-tags a, div.post-bottom-meta.post-bottom-tags a")
+            .map { it.text().trim() }
+            .distinct()
         val year = Regex("""\d{4}""").find(title)?.value?.toIntOrNull()
 
-        val recommendations = document.select("#related-posts .related-item").mapNotNull {
-            val recTitleElement = it.selectFirst("h3.post-title a") ?: return@mapNotNull null
+        val recommendations = document.select("#related-posts .related-item, .bloglo-related-posts article").mapNotNull {
+            val recTitleElement = it.selectFirst("h3.post-title a, .entry-title a") ?: return@mapNotNull null
             val recTitle = recTitleElement.text()
             val recUrl = fixUrl(recTitleElement.attr("href"))
-            val recPosterUrl = fixUrl(it.selectFirst("a.post-thumb img")?.attr("src") ?: "")
+            val recImg = it.selectFirst(".post-thumb img, .entry-media img, a.post-thumb img")
+            val recPosterUrl = fixUrl(
+                recImg?.attr("data-src")?.takeIf { src -> src.isNotBlank() }
+                    ?: recImg?.attr("src")
+                    ?: ""
+            )
             val recYear = Regex("""\d{4}""").find(recTitle)?.value?.toIntOrNull()
 
             newMovieSearchResponse(
@@ -125,10 +139,15 @@ class FullMatchShowsProvider(private val context: Context) : MainAPI() {
 
     private fun parsePostItems(elements: List<Element>): List<SearchResponse> {
         return elements.mapNotNull {
-            val titleElement = it.selectFirst("h2.post-title a") ?: return@mapNotNull null
+            val titleElement = it.selectFirst("h4.entry-title a, h2.post-title a, .entry-title a") ?: return@mapNotNull null
             val title = titleElement.text()
             val url = fixUrl(titleElement.attr("href"))
-            val posterUrl = fixUrl(it.selectFirst("a.post-thumb img")?.attr("src") ?: "")
+            val imgElement = it.selectFirst(".post-thumb img, .entry-media img, a.post-thumb img")
+            val posterUrl = fixUrl(
+                imgElement?.attr("data-src")?.takeIf { src -> src.isNotBlank() }
+                    ?: imgElement?.attr("src")
+                    ?: ""
+            )
             val year = Regex("""\d{4}""").find(title)?.value?.toIntOrNull()
 
             newMovieSearchResponse(
@@ -158,7 +177,7 @@ class FullMatchShowsProvider(private val context: Context) : MainAPI() {
             async {
                 runCatching {
                     val doc = app.get(url).document
-                    val items = parsePostItems(doc.select("ul#posts-container li.post-item"))
+                    val items = parsePostItems(doc.select(postSelector))
                     println("Search: tried $url -> found ${items.size} items")
                     items
                 }.getOrDefault(emptyList())
@@ -177,26 +196,30 @@ class FullMatchShowsProvider(private val context: Context) : MainAPI() {
     ): Boolean {
         val document = app.get(data).document
         var foundLinks = false
+
         document.select("iframe").forEach { iframe ->
-            val src = fixUrl(iframe.attr("src"))
-            if (src.isNotEmpty() && !src.contains("facebook.com") && !src.contains("google")) {
-                if (processUrlForM3u8(src, data, callback)) foundLinks = true
+            val src = fixUrl(iframe.attr("src").ifBlank { iframe.attr("data-src") })
+            if (src.isNotEmpty() && !src.contains("facebook.com") && !src.contains("google") && !src.startsWith("about:")) {
+                if (processUrlForM3u8(src, data, subtitleCallback, callback)) foundLinks = true
             }
         }
+
         document.select("a.myButton").forEach { button ->
             val btnUrl = fixUrl(button.attr("href"))
-            val btnText = button.text().trim()
+            val btnText = button.text().trim().ifEmpty { "Direct Stream" }
 
             if (btnUrl.isNotEmpty() && btnUrl != data) {
-                if (processUrlForM3u8(btnUrl, data, callback, btnText)) foundLinks = true
+                if (processUrlForM3u8(btnUrl, data, subtitleCallback, callback, btnText)) foundLinks = true
             }
         }
 
         return foundLinks
     }
+
     private suspend fun processUrlForM3u8(
         url: String,
         referer: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
         namePrefix: String = "Direct Stream"
     ): Boolean {
@@ -221,14 +244,14 @@ class FullMatchShowsProvider(private val context: Context) : MainAPI() {
                             url = m3u8Url,
                         ) {
                             this.referer = url
-                            quality = Qualities.P720.value // أو Unknown
+                            quality = Qualities.P720.value
                         }
                     )
                     found = true
                 }
             }
             if (!found) {
-                found = loadExtractor(url, referer, { }, callback)
+                found = loadExtractor(url, referer, subtitleCallback, callback)
             }
 
             found
