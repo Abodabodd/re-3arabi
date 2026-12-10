@@ -1,4 +1,4 @@
-version = 5
+version = 6
 
 cloudstream {
     description = "لا يعمل خارج العراق او اي شبكة غير ايرثلنك"
