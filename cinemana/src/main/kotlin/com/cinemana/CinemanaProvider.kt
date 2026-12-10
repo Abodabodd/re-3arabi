@@ -456,144 +456,73 @@ class Cinemana(val context: Context) : MainAPI() {
 
 
 
-    override suspend fun search(query: String): List<SearchResponse>? {
-        return search(query, 1)?.items
-    }
+    
+            override suspend fun search(query: String): List<SearchResponse>? {
+    return search(query, 1)?.items
+}
 
-    override suspend fun search(query: String, page: Int): SearchResponseList? = coroutineScope {
-        val encoded = URLEncoder.encode(query, "utf-8")
-        val itemsPerPageSearch = 12
-        val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
-        val yearRange = "1900,$currentYear"
-
-        val pageParam_0_indexed = (page - 1).coerceAtLeast(0)
-
-        val moviesUrl =
-            "$apiV2/AdvancedSearch?level=0&videoTitle=$encoded&staffTitle=$encoded&year=$yearRange&page=$pageParam_0_indexed&type=movies&itemsPerPage=$itemsPerPageSearch"
-        val seriesUrl =
-            "$apiV2/AdvancedSearch?level=0&videoTitle=$encoded&staffTitle=$encoded&year=$yearRange&page=$pageParam_0_indexed&type=series&itemsPerPage=$itemsPerPageSearch"
-
-        val (moviesRawAndParsed, seriesRawAndParsed) = listOf(moviesUrl, seriesUrl).map { url ->
-            async(Dispatchers.IO) {
-                runCatching {
-                    val rawResp = app.get(url).parsedSafe<List<Map<String, Any>>>()
-                    val rawSize = rawResp?.size ?: 0
-                    val parsedItems = rawResp?.mapNotNull { itemMap ->
-                        val cinemanaItem = itemMap.toCinemanaItem()
-                        val searchResponse = cinemanaItem.toSearchResponse()
-                        if (searchResponse != null) {
-                            Pair(searchResponse, cinemanaItem)
-                        } else null
-                    } ?: emptyList()
-
-                    Pair(rawSize, parsedItems)
-                }.getOrDefault(Pair(0, emptyList()))
-            }
-        }.awaitAll()
-
-        val movies = moviesRawAndParsed.second
-        val series = seriesRawAndParsed.second
-
-        val maxSize = maxOf(movies.size, series.size)
-        val interleaved = ArrayList<Pair<SearchResponse, CinemanaItem>>(movies.size + series.size)
-        for (i in 0 until maxSize) {
-            if (i < movies.size) interleaved.add(movies[i])
-            if (i < series.size) interleaved.add(series[i])
-        }
-        fun getScore(t: String?, ql: String): Int {
-            if (t.isNullOrBlank()) return 0
-            val tl = t.lowercase().trim()
-            if (tl == ql) return 100
-            if (tl.startsWith(ql)) return 80
-            if (tl.contains(ql)) return 60
-            val tokens = ql.split(Regex("\\s+")).filter { it.isNotBlank() }
-            val tokenMatches = tokens.count { tl.contains(it) }
-            return 40 + tokenMatches
-        }
-
-        val ql = query.lowercase().trim()
-
-        val sorted = interleaved
-            .mapIndexed { idx, pair ->
-                val (response, cinemanaItem) = pair
-                val arScore = getScore(cinemanaItem.arTitle, ql)
-                val enScore = getScore(cinemanaItem.enTitle, ql)
-                val maxScore = maxOf(arScore, enScore)
-
-                Triple(response, maxScore, idx)
-            }
-            .sortedWith(
-                compareByDescending<Triple<SearchResponse, Int, Int>> { it.second } // الترتيب حسب أعلى تقييم
-                    .thenBy { it.third } // الحفاظ على الترتيب الأصلي للنتائج المتشابهة
+override suspend fun search(query: String, page: Int): SearchResponseList? = coroutineScope {
+    val responseString = try {
+        appGet(
+            "/api/search/all.php",
+            mapOf(
+                "q" to query,
+                "limit" to "20",
+                "page" to page.toString(),
+                "app_version" to "19"
             )
-            .map { it.first }
-
-        val finalResults = sorted.distinctBy { "${it.url ?: ""}-${it.name ?: ""}" }
-
-        var hasMore = interleaved.isNotEmpty()
-        if (finalResults.isEmpty() && page == 1) {
-            val fallbackYearRange = "1900,2024"
-
-            val moviesUrlFb =
-                "$apiV2/AdvancedSearch?level=0&videoTitle=$encoded&staffTitle=$encoded&year=$fallbackYearRange&page=$pageParam_0_indexed&type=movies&itemsPerPage=$itemsPerPageSearch"
-            val seriesUrlFb =
-                "$apiV2/AdvancedSearch?level=0&videoTitle=$encoded&staffTitle=$encoded&year=$fallbackYearRange&page=$pageParam_0_indexed&type=series&itemsPerPage=$itemsPerPageSearch"
-
-            val (moviesFbRawAndParsed, seriesFbRawAndParsed) = listOf(
-                moviesUrlFb,
-                seriesUrlFb
-            ).map { url ->
-                async(Dispatchers.IO) {
-                    runCatching {
-                        val rawResp = app.get(url).parsedSafe<List<Map<String, Any>>>()
-                        val rawSize = rawResp?.size ?: 0
-
-                        val parsedItems = rawResp?.mapNotNull { itemMap ->
-                            val cinemanaItem = itemMap.toCinemanaItem()
-                            val searchResponse = cinemanaItem.toSearchResponse()
-                            if (searchResponse != null) {
-                                Pair(searchResponse, cinemanaItem)
-                            } else null
-                        } ?: emptyList()
-
-                        Pair(rawSize, parsedItems)
-                    }.getOrDefault(Pair(0, emptyList()))
-                }
-            }.awaitAll()
-
-            val moviesFb = moviesFbRawAndParsed.second
-            val seriesFb = seriesFbRawAndParsed.second
-
-            val maxFb = maxOf(moviesFb.size, seriesFb.size)
-            val interleavedFb = ArrayList<Pair<SearchResponse, CinemanaItem>>(moviesFb.size + seriesFb.size)
-            for (i in 0 until maxFb) {
-                if (i < moviesFb.size) interleavedFb.add(moviesFb[i])
-                if (i < seriesFb.size) interleavedFb.add(seriesFb[i])
-            }
-
-            val sortedFb = interleavedFb
-                .mapIndexed { idx, pair ->
-                    val (response, cinemanaItem) = pair
-                    val arScore = getScore(cinemanaItem.arTitle, ql)
-                    val enScore = getScore(cinemanaItem.enTitle, ql)
-                    val maxScore = maxOf(arScore, enScore)
-                    Triple(response, maxScore, idx)
-                }
-                .sortedWith(
-                    compareByDescending<Triple<SearchResponse, Int, Int>> { it.second }
-                        .thenBy { it.third }
-                )
-                .map { it.first }
-                .distinctBy { "${it.url ?: ""}-${it.name ?: ""}" }
-
-            if (sortedFb.isNotEmpty()) {
-                hasMore = interleavedFb.isNotEmpty()
-                return@coroutineScope newSearchResponseList(sortedFb, hasMore)
-            }
-        }
-
-        newSearchResponseList(finalResults, hasMore)
+        )
+    } catch (e: Exception) {
+        return@coroutineScope newSearchResponseList(emptyList(), false)
     }
+
+    val parsed = try {
+        parseJson<SearchRoot>(responseString)
+    } catch (e: Exception) {
+        return@coroutineScope newSearchResponseList(emptyList(), false)
+    }
+
+    val dataObj = parsed.data ?: return@coroutineScope newSearchResponseList(emptyList(), false)
+    val finalResults = mutableListOf<SearchResponse>()
+
+    dataObj.series?.data?.forEach { item ->
+        val id = item.id ?: return@forEach
+        val title = item.titleAr ?: item.titleEn ?: "مجهول"
+        finalResults.add(
+            newTvSeriesSearchResponse(title, "$mainUrl/api/series/show.php?id=$id", TvType.TvSeries) {
+                this.posterUrl = fixUrlNull(item.poster)
+            }
+        )
+    }
+
+    dataObj.movies?.data?.forEach { item ->
+        val id = item.id ?: return@forEach
+        val title = item.titleAr ?: item.titleEn ?: "مجهول"
+        finalResults.add(
+            newMovieSearchResponse(title, "$mainUrl/api/movies/show.php?id=$id", TvType.Movie) {
+                this.posterUrl = fixUrlNull(item.poster)
+            }
+        )
+    }
+
+    dataObj.anime?.data?.forEach { item ->
+        val id = item.id ?: return@forEach
+        val title = item.titleAr ?: item.titleEn ?: "مجهول"
+        finalResults.add(
+            newAnimeSearchResponse(title, "$mainUrl/api/anime/show.php?id=$id", TvType.Anime) {
+                this.posterUrl = fixUrlNull(item.poster)
+            }
+        )
+    }
+
+    val totalPages = parsed.data?.pagination?.totalPages
+    val hasMore = when {
+        totalPages != null -> page < totalPages
+        else -> finalResults.size >= 20
+    }
+
+    newSearchResponseList(finalResults, hasMore)
+}
 
     override suspend fun load(url: String): LoadResponse? {
         val extractedId = url.substringAfterLast("/")
