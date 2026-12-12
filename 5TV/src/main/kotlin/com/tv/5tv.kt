@@ -1,21 +1,26 @@
 package com.tv
 
+import android.content.Context
+import android.webkit.CookieManager
+import android.webkit.WebSettings
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import com.lagradost.cloudstream3.utils.loadExtractor
 import com.lagradost.cloudstream3.utils.Qualities
+import com.lagradost.nicehttp.NiceResponse
 import org.json.JSONObject
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.net.URL
 
-
-
-class FiveTVProvider : MainAPI() {
+class FiveTVProvider(val context: Context) : MainAPI() {
     override var mainUrl = "https://5tv.rest"
     override var name = "5TV"
     override var lang = "ar"
@@ -27,17 +32,75 @@ class FiveTVProvider : MainAPI() {
         TvType.Anime
     )
 
-    private val browserHeaders = mapOf(
-        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-        "Referer" to "$mainUrl/"
-    )
+    private val userAgent by lazy {
+        try {
+            WebSettings.getDefaultUserAgent(context)
+        } catch (e: Exception) {
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36"
+        }
+    }
+
+    private var savedCookies: String? = null
+    private val cfMutex = Mutex()
+
+    private fun buildHeaders(referer: String? = null): MutableMap<String, String> {
+        val safeReferer = (referer ?: mainUrl).trimEnd('/') + "/"
+        val headers = mutableMapOf(
+            "User-Agent" to userAgent,
+            "Referer" to safeReferer,
+            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language" to "ar-IQ,ar;q=0.9,en-US;q=0.8,en;q=0.7",
+            "Upgrade-Insecure-Requests" to "1"
+        )
+        savedCookies?.let { headers["Cookie"] = it }
+        return headers
+    }
+
+    private fun isChallenge(res: NiceResponse): Boolean {
+        if (res.code in listOf(403, 503, 429)) return true
+        val text = res.text
+        return text.contains("wsidchk") ||
+               text.contains("لحظة واحدة من فضلك") ||
+               text.contains("يُرجى الانتظار بينما يتم التحقُّق")
+    }
+
+    private suspend fun httpGet(url: String, referer: String? = null): Document {
+        var headers = buildHeaders(referer)
+        var res = app.get(url, headers = headers, timeout = 25)
+
+        if (isChallenge(res)) {
+            cfMutex.withLock {
+                val currentCookies = try { CookieManager.getInstance().getCookie(url) } catch (e: Exception) { null }
+                if (currentCookies != null && (currentCookies.contains("wssplashchk") || currentCookies.contains("cf_clearance")) && currentCookies != savedCookies) {
+                    savedCookies = currentCookies
+                } else {
+                    val activity = CommonActivity.activity
+                    if (activity != null) {
+                        val solverResult = FiveTVSolver.solve(activity, url, userAgent)
+                        if (solverResult != null && !solverResult.cookies.isNullOrEmpty()) {
+                            savedCookies = solverResult.cookies
+                        }
+                    }
+                }
+            }
+            headers = buildHeaders(referer)
+            res = app.get(url, headers = headers, timeout = 25)
+        }
+
+        return res.document
+    }
 
     override val mainPage = mainPageOf(
         mainUrl to "الرئيسية"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val document = app.get(mainUrl, headers = browserHeaders).document
+        val document = try {
+            httpGet(mainUrl)
+        } catch (e: Exception) {
+            return newHomePageResponse(emptyList())
+        }
+
         val homeSections = mutableListOf<HomePageList>()
 
         document.select("section.ftv-home-section").forEach { section ->
@@ -112,7 +175,7 @@ class FiveTVProvider : MainAPI() {
 
     override suspend fun search(query: String): List<SearchResponse> {
         val searchUrl = "$mainUrl/search/?q=$query"
-        val document = app.get(searchUrl, headers = browserHeaders).document
+        val document = httpGet(searchUrl)
 
         return document.select(".ftv-search-grid article").mapNotNull { element ->
             parseCard(element)
@@ -123,7 +186,7 @@ class FiveTVProvider : MainAPI() {
         var finalUrl = url
         if (url.contains("/episode/")) {
             try {
-                val epDoc = app.get(url, headers = browserHeaders).document
+                val epDoc = httpGet(url)
                 val backLink = epDoc.selectFirst("a.ftv-episode-poster-back")?.attr("href")
                 if (!backLink.isNullOrEmpty()) {
                     finalUrl = backLink
@@ -131,7 +194,7 @@ class FiveTVProvider : MainAPI() {
             } catch (_: Exception) {}
         }
 
-        val document = app.get(finalUrl, headers = browserHeaders).document
+        val document = httpGet(finalUrl)
 
         val title = document.selectFirst("h1.ftv-content-hero__title")?.text()?.trim() ?: return null
         val poster = document.selectFirst(".ftv-content-hero__poster img")?.attr("src")
@@ -150,24 +213,59 @@ class FiveTVProvider : MainAPI() {
             }
         } else {
             val episodes = mutableListOf<Episode>()
-            val episodeElements = document.select(".ftv-series-episodes-grid .ftv-episode-completion-item, .ftv-episodes-grid .ftv-episode-completion-item")
+            val seasonPanels = document.select(".ftv-season-tabs__panels .ftv-season-panel, [data-season-panel]")
 
-            episodeElements.forEach { el ->
-                val epHref = el.selectFirst("a.ftv-series-episode-card, a.ftv-episode-card")?.attr("href") ?: return@forEach
-                val epTitle = el.selectFirst(".ftv-series-episode-card__body strong, .ftv-episode-card__text strong")?.text()?.trim() ?: "حلقة"
-                val epNum = Regex("""\d+""").find(epTitle)?.value?.toIntOrNull()
+            if (seasonPanels.isNotEmpty()) {
+                seasonPanels.forEach { panel ->
+                    val seasonNum = panel.attr("data-season-panel").toIntOrNull()
+                        ?: Regex("""\d+""").find(panel.attr("id"))?.value?.toIntOrNull()
+                        ?: 1
 
-                episodes.add(
-                    newEpisode(epHref) {
-                        this.name = epTitle
-                        this.episode = epNum
-                        this.posterUrl = poster
+                    panel.select(".ftv-episode-completion-item").forEach { el ->
+                        val epHref = el.selectFirst("a.ftv-series-episode-card, a.ftv-episode-card")?.attr("href") ?: return@forEach
+                        val epTitle = el.selectFirst(".ftv-series-episode-card__body strong, .ftv-episode-card__text strong")?.text()?.trim() ?: "حلقة"
+                        val epNum = Regex("""\d+""").find(epTitle)?.value?.toIntOrNull()
+
+                        episodes.add(
+                            newEpisode(epHref) {
+                                this.name = epTitle
+                                this.season = seasonNum
+                                this.episode = epNum
+                                this.posterUrl = poster
+                            }
+                        )
                     }
-                )
-            }
-            episodes.sortBy { it.episode }
+                }
+            } else {
+                val episodeElements = document.select(".ftv-series-episodes-grid .ftv-episode-completion-item, .ftv-episodes-grid .ftv-episode-completion-item")
+                episodeElements.forEach { el ->
+                    val epHref = el.selectFirst("a.ftv-series-episode-card, a.ftv-episode-card")?.attr("href") ?: return@forEach
+                    val epTitle = el.selectFirst(".ftv-series-episode-card__body strong, .ftv-episode-card__text strong")?.text()?.trim() ?: "حلقة"
+                    val epNum = Regex("""\d+""").find(epTitle)?.value?.toIntOrNull()
 
-            newTvSeriesLoadResponse(title, finalUrl, TvType.TvSeries, episodes) {
+                    val descText = el.select(".ftv-series-episode-card__body small, .ftv-episode-card__text small").text()
+                    val seasonNum = Regex("""الموسم\s*(\d+)""").find(descText)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+
+                    episodes.add(
+                        newEpisode(epHref) {
+                            this.name = epTitle
+                            this.season = seasonNum
+                            this.episode = epNum
+                            this.posterUrl = poster
+                        }
+                    )
+                }
+            }
+            episodes.sortWith(compareBy<Episode> { it.season ?: 1 }.thenBy { it.episode ?: 0 })
+
+            val category = document.selectFirst(".ftv-content-chip--category")?.text()?.trim() ?: ""
+            val tvType = when {
+                category.contains("أنمي") || category.contains("انمي") -> TvType.Anime
+                category.contains("دراما") -> TvType.AsianDrama
+                else -> TvType.TvSeries
+            }
+
+            newTvSeriesLoadResponse(title, finalUrl, tvType, episodes) {
                 this.posterUrl = poster
                 this.plot = description
                 this.year = year
@@ -258,8 +356,6 @@ class FiveTVProvider : MainAPI() {
     }
 
     private suspend fun verifyAndGetHeaders(videoUrl: String, domain: String): Map<String, String>? {
-        val userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
-
         val headersWithReferer = mapOf(
             "User-Agent" to userAgent,
             "Referer" to domain,
@@ -314,14 +410,11 @@ class FiveTVProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val pageRes = try {
-            app.get(data, headers = browserHeaders)
+        val document = try {
+            httpGet(data)
         } catch (_: Exception) {
             return false
         }
-
-        val document = pageRes.document
-        val pageCookies = pageRes.cookies
 
         val pageUri = URL(data)
         val baseUrl = "${pageUri.protocol}://${pageUri.host}"
@@ -370,21 +463,21 @@ class FiveTVProvider : MainAPI() {
 
                     if (!target.isDownload && objectId.isNotEmpty() && target.serverId.isNotEmpty()) {
                         try {
+                            val headers = buildHeaders(data).apply {
+                                put("Origin", baseUrl)
+                                put("Accept", "*/*")
+                                put("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+                            }
+
                             val ajaxRes = app.post(
                                 url = ajaxUrl,
-                                headers = mapOf(
-                                    "User-Agent" to (browserHeaders["User-Agent"] ?: ""),
-                                    "Origin" to baseUrl,
-                                    "Referer" to data,
-                                    "Accept" to "*/*"
-                                ),
+                                headers = headers,
                                 data = mapOf(
                                     "action" to "ftv_71_access_url",
                                     "object_id" to objectId,
                                     "server_id" to target.serverId,
                                     "server_type" to "watch"
                                 ),
-                                cookies = pageCookies,
                                 timeout = 10
                             )
                             val json = JSONObject(ajaxRes.text)
@@ -413,7 +506,7 @@ class FiveTVProvider : MainAPI() {
                             serverUrl,
                             headers = mapOf(
                                 "Referer" to data,
-                                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+                                "User-Agent" to userAgent
                             ),
                             timeout = 10
                         )
