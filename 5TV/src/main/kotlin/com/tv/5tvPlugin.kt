@@ -6,6 +6,6 @@ import android.content.Context
 @CloudstreamPlugin
 class FiveTVPlugin: Plugin() {
     override fun load(context: Context) {
-        registerMainAPI(FiveTVProvider())
+        registerMainAPI(FiveTVProvider(context))
     }
 }
