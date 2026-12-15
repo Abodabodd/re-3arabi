@@ -5,7 +5,7 @@ import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-
+import java.net.URI
 
 class AlooyTvProvider : MainAPI() {
     override var mainUrl = "https://fitnur.com/alooytv"
@@ -23,27 +23,43 @@ class AlooyTvProvider : MainAPI() {
         "/genre/turki.html" to "مسلسلات تركية",
         "/genre/farisi.html" to "مسلسلات فارسية"
     )
+
+    private fun getDocumentHeaders(): Map<String, String> = mapOf(
+        "sec-ch-ua" to "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+        "sec-ch-ua-mobile" to "?1",
+        "sec-ch-ua-platform" to "\"Android\"",
+        "upgrade-insecure-requests" to "1",
+        "user-agent" to "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+        "accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "sec-fetch-site" to "same-origin",
+        "sec-fetch-mode" to "navigate",
+        "sec-fetch-user" to "?1",
+        "sec-fetch-dest" to "document",
+        "accept-language" to "ar-IQ,ar;q=0.9,en-US;q=0.8,en;q=0.7",
+        "priority" to "u=0, i"
+    )
+
     private suspend fun getActualDomain(): String {
-    actualDomain?.let { return it }
+        actualDomain?.let { return it }
 
-    return try {
-        val doc = app.get(mainUrl).document
-        val targetLink = doc.select("a").firstOrNull { 
-            it.text().contains("أحدث الحلقات") || it.attr("href").contains("alooy")
-        }?.attr("abs:href")
+        return try {
+            val doc = app.get(mainUrl).document
+            val targetLink = doc.select("a").firstOrNull {
+                it.text().contains("أحدث الحلقات") || it.attr("href").contains("alooy")
+            }?.attr("abs:href")
 
-        if (!targetLink.isNullOrBlank()) {
-            val uri = java.net.URI(targetLink)
-            val domain = "${uri.scheme}://${uri.host}"
-            actualDomain = domain
-            domain
-        } else {
-            "https://bh.alooy-tv.xyz" // تم تحديث الرابط الاحتياطي أيضاً
+            if (!targetLink.isNullOrBlank()) {
+                val uri = URI(targetLink)
+                val domain = "${uri.scheme}://${uri.host}"
+                actualDomain = domain
+                domain
+            } else {
+                "https://bh.alooy-tv.xyz"
+            }
+        } catch (e: Exception) {
+            "https://bh.alooy-tv.xyz"
         }
-    } catch (e: Exception) {
-        "https://bh.alooy-tv.xyz"
     }
-}
 
     private fun Element.toSearchResult(domain: String): SearchResponse? {
         val a = this.selectFirst(".movie-title h3 a") ?: return null
@@ -93,22 +109,34 @@ class AlooyTvProvider : MainAPI() {
 
     override suspend fun load(url: String): LoadResponse? {
         val domain = getActualDomain()
-        val document = app.get(url).document
+        val document = app.get(
+            url,
+            headers = getDocumentHeaders(),
+            referer = "${domain.trimEnd('/')}/"
+        ).document
 
         val title = document.selectFirst("h1")?.text()?.trim() ?: return null
         val poster = document.selectFirst(".tab-content .col-md-3 img")?.attr("abs:src")
         val description = document.selectFirst(".tab-content .col-md-9 p")?.text()?.trim()
 
-        val episodes = document.select(".season a.btn-ep").map { element ->
+        val epElements = document.select(".season a.btn-ep")
+        val epUrls = epElements.map { it.attr("abs:href") }.filter { it.isNotBlank() }
+
+        val episodes = epElements.mapNotNull { element ->
             val epName = element.text()
             val epUrl = element.attr("abs:href")
-            newEpisode(epUrl) {
+            if (epUrl.isBlank()) return@mapNotNull null
+
+            val otherEpUrl = epUrls.firstOrNull { it != epUrl }
+                ?: if (url != epUrl) url else "${domain.trimEnd('/')}/"
+
+            newEpisode("$epUrl|$otherEpUrl") {
                 this.name = epName
                 this.episode = epName.replace(Regex("[^0-9]"), "").toIntOrNull()
                 this.posterUrl = poster
             }
         }.ifEmpty {
-            listOf(newEpisode(url) { name = "مشاهدة الفيلم" })
+            listOf(newEpisode("$url|${domain.trimEnd('/')}/") { name = "مشاهدة الفيلم" })
         }
 
         return newTvSeriesLoadResponse(title, url, TvType.TvSeries, episodes) {
@@ -124,19 +152,64 @@ class AlooyTvProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val domain = getActualDomain()
-        val document = app.get(data).document
+        val parts = data.split("|", limit = 2)
+        val epUrl = parts[0]
+        val epReferer = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "${domain.trimEnd('/')}/"
+        val document = app.get(
+            epUrl,
+            headers = getDocumentHeaders(),
+            referer = epReferer
+        ).document
 
+        val currentReferer = try {
+            val dataUri = URI(epUrl)
+            if (!dataUri.scheme.isNullOrBlank() && !dataUri.host.isNullOrBlank()) {
+                "${dataUri.scheme}://${dataUri.host}/"
+            } else {
+                "${domain.trimEnd('/')}/"
+            }
+        } catch (_: Exception) {
+            "${domain.trimEnd('/')}/"
+        }
+
+        var found = false
         document.select("video source").forEach { source ->
             val videoUrl = source.attr("abs:src").ifBlank { source.attr("src") }
             if (videoUrl.isNotBlank()) {
+                val videoHost = try {
+                    URI(videoUrl).host.orEmpty()
+                } catch (_: Exception) {
+                    ""
+                }
+
+                val requestHeaders = mutableMapOf(
+                    "user-agent" to "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+                    "sec-ch-ua-platform" to "\"Android\"",
+                    "sec-ch-ua" to "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+                    "sec-ch-ua-mobile" to "?1",
+                    "accept" to "*/*",
+                    "sec-fetch-site" to "cross-site",
+                    "sec-fetch-mode" to "no-cors",
+                    "sec-fetch-dest" to "video",
+                    "sec-fetch-storage-access" to "none",
+                    "accept-encoding" to "identity",
+                    "accept-language" to "ar-IQ,ar;q=0.9,en-US;q=0.8,en;q=0.7"
+                )
+
+                if (videoHost.isNotBlank()) {
+                    requestHeaders["host"] = videoHost
+                }
+
                 callback.invoke(
                     newExtractorLink(this.name, "AlooyTv Server", videoUrl) {
-                        referer = "$domain/"
-                        quality = Qualities.Unknown.value
+                        this.referer = currentReferer
+                        this.quality = Qualities.Unknown.value
+                        this.headers = requestHeaders
                     }
                 )
+                found = true
             }
         }
-        return true
+        return found
     }
 }
