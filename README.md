@@ -1,26 +1,23 @@
-<h1 align="center">📺 إضافات عربية لـ Cloudstream</h1>
-
-<h3 align="center">
-إضافات عربية مصنوعة لكم يا غوالي — من إنتاجي الشخصي لتجربة مشاهدة أسهل وأمتع للأفلام والمسلسلات بالعربية.
-<br>
-هذه الإضافات تهدف لتجميع أفضل المصادر العربية في مكان واحد، لتتمكن من الاستمتاع بالمحتوى بسهولة وسلاسة.
-</h3>
+<h1 align="center">  📺 إضافات عربية لـ Cloudstream</h1>
 
 <p align="center">
-✨ <b>سهلة الاستخدام • عملية • خفيفة الوزن • تجربة سلسة</b><br>
-🎬 تدعم جميع أنواع الأفلام والمسلسلات مع التركيز على تجربة مشاهدة ممتعة.
+إضافات عربية مصنوعة لكم يا غوالي لتجربة مشاهدة أسهل وأمتع للأفلام والمسلسلات بالعربية.<br>
+✨ <b>سهلة الاستخدام • عملية • خفيفة الوزن • تجربة سلسة</b>
 </p>
 
-<h2>⬇️ انسخ الرابط والصقه في التطبيق أو اضغط على الصورة لتحميل الإضافات</h2>
+<p align="center">
+  <a href="https://t.me/cs3iq"><img src="https://img.shields.io/badge/Telegram-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram" height="28"/></a>
+  <a href="https://discord.gg/zfaXdKpbDH"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" height="28"/></a>
+</p>
 
-<p align="left">
+<h2>⬇️ التثبيت والتحميل</h2>
+<p>انسخ الرابط والصقه في التطبيق أو اضغط على الصورة لتحميل الإضافات:</p>
+
+```text
 https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/repo.json
-</p>
-<p align="left">
-<a href="https://abodabodd.github.io/testpage/">
-<img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTbrCPMjoDiORDnpcSxcPa6g-7bWW31r6-BLQ&s" />
-</a>
-</p>
+```
+
+<p align="left"><a href="https://abodabodd.github.io/testpage/"><img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTbrCPMjoDiORDnpcSxcPa6g-7bWW31r6-BLQ&s" alt="Install Extensions" width="200"/></a></p>
 
 <h2>📺 لمستخدمي التلفاز (Android TV)</h2>
 <p>
@@ -34,7 +31,19 @@ arb
 343
 ```
 
-<p>اذا لم يفتح غير الdns من اعدادات كلاودستريم ⚙️</p>
+<p>إذا لم يفتح معك غيّر الـ DNS من إعدادات Cloudstream ⚙️</p>
+
+<h2>📱 تحميل تطبيق Cloudstream</h2>
+<p>إذا لم يكن التطبيق مثبتاً لديك بعد، يمكنك تحميل أحدث نسخة Pre-Release من هنا:</p>
+
+<p align="left"><a href="https://github.com/recloudstream/cloudstream/releases/download/pre-release/app-prerelease-release.apk"><img src="https://raw.githubusercontent.com/recloudstream/cloudstream/HEAD/.github/images/download-cloudstream-pre.png" alt="Download Cloudstream Pre-Release" width="430"/></a></p>
+
+<h2>💬 المجتمع والدعم</h2>
+<p>انضم إلينا لمتابعة أحدث التحديثات، الإبلاغ عن المشاكل، أو مشاركة اقتراحاتك:</p>
+<ul>
+<li>📢 <b>قناة التليجرام:</b> <a href="https://t.me/cs3iq">t.me/cs3iq</a></li>
+<li>🎮 <b>سيرفر الديسكورد:</b> <a href="https://discord.gg/zfaXdKpbDH">discord.gg/zfaXdKpbDH</a></li>
+</ul>
 
 <h2>🌟 الهدف</h2>
 <ul>
@@ -48,14 +57,13 @@ arb
 <li>إذا أعجبتك هذه الإضافات يمكنك:</li>
 <ul>
 <li>✅ استخدامها مباشرة.</li>
-<li>✏️ تعديلها بما يناسبك مع ذكر المصدر.</li>
+<li>✏️ تعديلها بما يناسبك.</li>
 <li>💡 المساهمة باقتراحات أو تحسينات.</li>
 </ul>
 </ul>
 
 <h2>⚖️ الحقوق</h2>
-<p>📝 حقوق التعديل والاستخدام مفتوحة لجميع المستخدمين مع ذكر المستودع الاصلي.</p>
-
+<p>📝 حقوق التعديل والاستخدام مفتوحة لجميع المستخدمين.</p>
 <h2>🌙 الروابط الرسمية لـ CloudStream</h2>
 
 <p>
@@ -76,6 +84,7 @@ CloudStream Wiki
 ⚠️ يُنصح بتحميل التطبيق من المصادر الرسمية فقط، والتأكد من مصدر أي إضافات قبل استخدامها.
 </p>
 
+
 <h2>⚖️ DMCA Disclaimer</h2>
 <p>
 We hereby issue this notice to clarify that these extensions function similarly to a standard web browser by fetching video files from the internet.
@@ -93,8 +102,3 @@ We hereby issue this notice to clarify that these extensions function similarly 
 <p align="center">
 💖 <b>استمتع بالمشاهدة وشارك التجربة مع الأصدقاء!</b>
 </p>
-
-
-
-
-
