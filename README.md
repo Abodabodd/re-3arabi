@@ -38,11 +38,10 @@ arb
 
 <p align="left"><a href="https://github.com/recloudstream/cloudstream/releases/download/pre-release/app-prerelease-release.apk"><img src="https://raw.githubusercontent.com/recloudstream/cloudstream/HEAD/.github/images/download-cloudstream-pre.png" alt="Download Cloudstream Pre-Release" width="430"/></a></p>
 <p>للتنزيل للتلفاز بواسطة Downloader 
-استخدم الكود 
+استخدم الكود </p>
 ```text
 532423
 ```
-</p>
 
 <h2>💬 المجتمع والدعم</h2>
 <p>انضم إلينا لمتابعة أحدث التحديثات، الإبلاغ عن المشاكل، أو مشاركة اقتراحاتك:</p>
