@@ -5,7 +5,7 @@ cloudstream {
     authors = listOf("mo7AmMeD64")
     language = "ar"
 
-    status = 0
+    status = 1
 
     tvTypes = listOf(
         "Movie",
