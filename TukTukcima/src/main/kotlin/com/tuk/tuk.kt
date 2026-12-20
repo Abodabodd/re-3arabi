@@ -42,53 +42,70 @@ class TukTukHd : MainAPI() {
         return newHomePageResponse(request.name, home)
     }
     private fun toSearchResult(element: Element): SearchResponse? {
-        val linkTag = element.selectFirst("a") ?: return null
-        val title = element.selectFirst(".title")?.text() ?: linkTag.attr("title")
-        val href = fixUrl(linkTag.attr("href"))
-        val imgTag = element.selectFirst("img")
-        val posterUrl = imgTag?.attr("data-src").takeIf { !it.isNullOrEmpty() }
-            ?: imgTag?.attr("src")
-        val isMovie =
-            !title.contains("مسلسل") && !title.contains("حلقة") && !href.contains("series")
+    val linkTag = if (element.tagName() == "a") element else element.selectFirst("a") ?: return null
+    val title = element.selectFirst("bdi, .title")?.text() ?: linkTag.attr("title")
+    val href = fixUrl(linkTag.attr("href"))
+    val imgTag = element.selectFirst("img")
+    val posterUrl = imgTag?.attr("data-src")?.takeIf { it.isNotEmpty() }
+        ?: imgTag?.attr("src")
 
-        return if (isMovie) {
+    val categoryText = element.selectFirst("small")?.text().orEmpty()
+
+    return when {
+        categoryText.contains("انمي") -> {
+            newAnimeSearchResponse(title, href, TvType.Anime) {
+                this.posterUrl = posterUrl
+            }
+        }
+        categoryText.contains("الأفلام") || categoryText.contains("فيلم") -> {
             newMovieSearchResponse(title, href, TvType.Movie) {
                 this.posterUrl = posterUrl
             }
-        } else {
+        }
+        categoryText.contains("مسلسل") || categoryText.contains("برامج") || href.contains("/series/") -> {
             newTvSeriesSearchResponse(title, href, TvType.TvSeries) {
                 this.posterUrl = posterUrl
             }
         }
-    }
-        override suspend fun search(query: String): List<SearchResponse> {
-            return search(query, 1)?.items ?: emptyList()
-        }
-
-    override suspend fun search(query: String, page: Int): SearchResponseList? = coroutineScope {
-
-        val encoded = URLEncoder.encode(query, "utf-8")
-        val page1 = (page - 1) * 2 + 1
-        val page2 = page1 + 1
-
-        val urls = listOf(
-            "$mainUrl/?s=$encoded&page=$page1",
-            "$mainUrl/?s=$encoded&page=$page2"
-        )
-
-        val results = urls.map { url ->
-            async {
-                runCatching {
-                    val doc = app.get(url).document
-                    doc.select("div.Block--Item, li.Small--Box")
-                        .mapNotNull { toSearchResult(it) }
-                }.getOrDefault(emptyList())
+        else -> {
+            val isMovie = !title.contains("مسلسل") && !title.contains("حلقة") && !href.contains("series")
+            if (isMovie) {
+                newMovieSearchResponse(title, href, TvType.Movie) { this.posterUrl = posterUrl }
+            } else {
+                newTvSeriesSearchResponse(title, href, TvType.TvSeries) { this.posterUrl = posterUrl }
             }
-        }.awaitAll().flatten()
-        val cleaned = mergeSimilarResults(results)
-
-        newSearchResponseList(cleaned, cleaned.isNotEmpty())
+        }
     }
+}
+
+override suspend fun search(query: String, page: Int): SearchResponseList? = coroutineScope {
+    val encoded = URLEncoder.encode(query, "utf-8")
+    val page1 = (page - 1) * 2 + 1
+    val page2 = page1 + 1
+
+    val urls = listOf(
+        "$mainUrl/?s=$encoded&tt_page=$page1",
+        "$mainUrl/?s=$encoded&tt_page=$page2"
+    )
+
+    val pages = urls.map { url ->
+        async {
+            runCatching {
+                val doc = app.get(url).document
+                val items = doc.select("div.tt-work-grid > a, div.Block--Item, li.Small--Box")
+                    .mapNotNull { toSearchResult(it) }
+                val hasNextPage = doc.selectFirst("nav.tt-pages a[rel=next]") != null
+                Pair(items, hasNextPage)
+            }.getOrDefault(Pair(emptyList(), false))
+        }
+    }.awaitAll()
+
+    val results = pages.flatMap { it.first }
+    val cleaned = mergeSimilarResults(results)
+    val hasNext = pages.lastOrNull()?.second ?: false
+
+    newSearchResponseList(cleaned, cleaned.isNotEmpty() && hasNext)
+}
     private fun mergeSimilarResults(list: List<SearchResponse>): List<SearchResponse> {
 
         val grouped = mutableMapOf<String, SearchResponse>()
