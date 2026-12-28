@@ -1,4 +1,4 @@
-version = 2
+version = 0
 
 cloudstream {
     description = ""
