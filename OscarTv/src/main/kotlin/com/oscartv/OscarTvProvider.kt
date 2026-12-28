@@ -537,7 +537,7 @@ class OscarTvProvider(val context: Context) : MainAPI() {
 
                     if (status in liveStatuses) {
                         val scoreStr = "${m.homeGoals ?: 0}-${m.awayGoals ?: 0}"
-                        val title = "🔴 مباشر: $home ($scoreStr) $away | $leagueName"
+                        val title = "  مباشر 🔴: $home ($scoreStr) $away | $leagueName"
                         liveList.add(
                             newLiveSearchResponse(title, "$mainUrl/api/matches/show.php?id=$id", TvType.Live) {
                                 this.posterUrl = poster
