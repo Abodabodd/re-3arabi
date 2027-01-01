@@ -120,6 +120,21 @@ class WitAnime : MainAPI() {
         }
     }
 
+    private fun fnv1a32(text: String, seed: Int): Int {
+        var h = seed
+        for (i in text.indices) {
+            h = (h xor text[i].code) * 16777619
+        }
+        return h
+    }
+
+    private fun computeWatchPage(pageSecret: String, token: String, unattended: String = ""): String {
+        val payload = "$pageSecret|$token|$unattended|$pageSecret"
+        val h1 = (fnv1a32(payload, 0x811c9dc5L.toInt()).toLong() and 0xFFFFFFFFL).toString(16).padStart(8, '0')
+        val h2 = (fnv1a32(payload, 0x9747b28cL.toInt()).toLong() and 0xFFFFFFFFL).toString(16).padStart(8, '0')
+        return h1 + h2
+    }
+
     private fun buildDocumentRequest(url: String, referer: String? = "$mainUrl/"): Request {
         val builder = Request.Builder()
             .url(url)
@@ -312,15 +327,17 @@ class WitAnime : MainAPI() {
     private fun unlockGate(
         s: ServerItem,
         csrfToken: String,
-        watchUrl: String
+        watchUrl: String,
+        pageSecret: String? = null
     ): GateResult {
         val emptyBody = ByteArray(0).toRequestBody(null)
         val encodedToken = URLEncoder.encode(s.token, "UTF-8")
+        val watchPageSig = pageSecret?.takeIf { it.isNotBlank() }?.let { computeWatchPage(it, s.token) }
 
         return try {
             if (s.isStream) {
                 val sourceUrl = "$mainUrl/watch/stream-source/$encodedToken"
-                val sReq = Request.Builder()
+                val sReqBuilder = Request.Builder()
                     .url(sourceUrl)
                     .post(emptyBody)
                     .header("User-Agent", DEFAULT_UA)
@@ -331,7 +348,10 @@ class WitAnime : MainAPI() {
                     .header("Sec-Fetch-Site", "same-origin")
                     .header("Sec-Fetch-Mode", "cors")
                     .header("Sec-Fetch-Dest", "empty")
-                    .build()
+                if (!watchPageSig.isNullOrBlank()) {
+                    sReqBuilder.header("X-Watch-Page", watchPageSig)
+                }
+                val sReq = sReqBuilder.build()
 
                 var gatePath = "/watch/stream-gate/$encodedToken"
                 var refPolicy = "no-referrer"
@@ -343,6 +363,12 @@ class WitAnime : MainAPI() {
                     if (!resp.isSuccessful) return GateResult(false, isRateLimited = false, remainingQuota = rem)
 
                     runCatching { JSONObject(body) }.getOrNull()?.let { j ->
+                        val directUrl = j.optString("url")
+                            .ifBlank { j.optString("embedUrl") }
+                            .ifBlank { j.optString("embed_url") }
+                        if (directUrl.isNotBlank() && (directUrl.startsWith("http") || directUrl.startsWith("//"))) {
+                            return GateResult(true, isRateLimited = false, remainingQuota = rem, embedUrl = fixUrl(directUrl))
+                        }
                         j.optString("gateUrl").takeIf { it.isNotBlank() }?.let { gatePath = it }
                         j.optString("referrerPolicy").takeIf { it.isNotBlank() }?.let { refPolicy = it }
                     }
@@ -375,15 +401,17 @@ class WitAnime : MainAPI() {
                         embedUrl = doc.selectFirst("iframe[src]")?.attr("src")
                             ?: Regex("""url=['"]([^'"]+)['"]""").find(gBody)?.groupValues?.get(1)
                             ?: Regex("""href=["'](https?://[^"']+)["']""").find(gBody)?.groupValues?.get(1)
+                            ?: Regex("""location(?:\.href)?\s*=\s*['"]([^'"]+)['"]""").find(gBody)?.groupValues?.get(1)
+                            ?: Regex("""location\.replace\(['"]([^'"]+)['"]\)""").find(gBody)?.groupValues?.get(1)
                     }
 
-                    if (!embedUrl.isNullOrBlank() && embedUrl.startsWith("http")) {
+                    if (!embedUrl.isNullOrBlank() && (embedUrl.startsWith("http") || embedUrl.startsWith("//"))) {
                         return GateResult(true, isRateLimited = false, remainingQuota = rem, embedUrl = fixUrl(embedUrl))
                     }
                 }
             } else {
                 val sourceUrl = "$mainUrl/watch/download-source/$encodedToken"
-                val sReq = Request.Builder()
+                val sReqBuilder = Request.Builder()
                     .url(sourceUrl)
                     .post(emptyBody)
                     .header("User-Agent", DEFAULT_UA)
@@ -394,7 +422,10 @@ class WitAnime : MainAPI() {
                     .header("Sec-Fetch-Site", "same-origin")
                     .header("Sec-Fetch-Mode", "cors")
                     .header("Sec-Fetch-Dest", "empty")
-                    .build()
+                if (!watchPageSig.isNullOrBlank()) {
+                    sReqBuilder.header("X-Watch-Page", watchPageSig)
+                }
+                val sReq = sReqBuilder.build()
 
                 engineClient.newCall(sReq).execute().use { resp ->
                     val rem = resp.header("x-ratelimit-remaining")?.toIntOrNull() ?: 0
@@ -492,6 +523,7 @@ class WitAnime : MainAPI() {
 
                 if (sourcesJsonStr.isBlank()) return@withContext false
                 val rootJson = JSONObject(sourcesJsonStr)
+                val pageSecret = rootJson.optString("page").takeIf { it.isNotBlank() }
                 val allServers = mutableListOf<ServerItem>()
 
                 fun extractGroup(playersObj: JSONObject?, downloadsObj: JSONObject?) {
@@ -537,10 +569,10 @@ class WitAnime : MainAPI() {
                 val sortedServers = allServers.sortedByDescending { if (it.isStream) 1 else 0 }
                 val limitedServers = sortedServers.take(10)
                 var foundAny = false
-                
+
                 for ((idx, server) in limitedServers.withIndex()) {
                     try {
-                        val gateResult = unlockGate(server, csrfToken, finalWatchUrl)
+                        val gateResult = unlockGate(server, csrfToken, finalWatchUrl, pageSecret)
                         val embedUrl = gateResult.embedUrl
 
                         if (gateResult.success && !embedUrl.isNullOrBlank()) {
