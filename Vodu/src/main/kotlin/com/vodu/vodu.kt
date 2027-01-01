@@ -310,8 +310,6 @@ class VoduProvider : MainAPI() {
                 )
             }
         }
-
-        // ===== استخراج الترجمات (جميع السيناريوهات) =====
         val addedSubs = HashSet<String>()
 
         fun emitSubtitle(rawUrl: String?, rawLabel: String?, langCode: String?) {
