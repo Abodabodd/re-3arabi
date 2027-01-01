@@ -311,19 +311,50 @@ class VoduProvider : MainAPI() {
             }
         }
 
-        val subtitlesMatch = Regex("""const\s+subtitlesRaw\s*=\s*(\[\{.*?\}\]);""").find(html)?.groupValues?.get(1)
-        if (!subtitlesMatch.isNullOrBlank()) {
-            val subsJson = tryParseJson<List<SubtitleItem>>(subtitlesMatch)
+        // ===== استخراج الترجمات (جميع السيناريوهات) =====
+        val addedSubs = HashSet<String>()
 
-            subsJson?.forEach { sub ->
-                val subUrl = sub.path?.replace("\\/", "/") ?: return@forEach
-                subtitleCallback.invoke(
-                    SubtitleFile(
-                        lang = sub.label ?: "Arabic",
-                        url = subUrl
-                    )
-                )
+        fun emitSubtitle(rawUrl: String?, rawLabel: String?, langCode: String?) {
+            val subUrl = fixUrlNull(
+                rawUrl?.replace("\\/", "/")?.replace("&amp;", "&")?.trim()
+            ) ?: return
+            if (!addedSubs.add(subUrl)) return
+
+            val label = rawLabel?.trim()?.takeIf { it.isNotBlank() } ?: when (langCode?.trim()?.lowercase()) {
+                "ar", "ara" -> "Arabic"
+                "en", "eng" -> "English"
+                "ku", "ckb", "kmr" -> "Kurdish"
+                "tr", "tur" -> "Turkish"
+                "fr", "fre" -> "French"
+                else -> langCode?.takeIf { it.isNotBlank() } ?: "Arabic"
             }
+
+            subtitleCallback.invoke(
+                SubtitleFile(
+                    lang = label,
+                    url = subUrl
+                )
+            )
+        }
+
+        val jsSubPatterns = listOf(
+            Regex("""buildSubtitleTracks\s*\(\s*(\[\s*\{[\s\S]*?\}\s*\])\s*\)""", RegexOption.DOT_MATCHES_ALL),
+            Regex("""(?:const|let|var)\s+subtitlesRaw\s*=\s*(\[\s*\{[\s\S]*?\}\s*\])\s*;?""", RegexOption.DOT_MATCHES_ALL)
+        )
+        for (pattern in jsSubPatterns) {
+            val jsonArrayStr = pattern.find(html)?.groupValues?.get(1) ?: continue
+            val subsJson = tryParseJson<List<SubtitleItem>>(jsonArrayStr) ?: continue
+            for (sub in subsJson) {
+                emitSubtitle(sub.path, sub.label, sub.langCode)
+            }
+        }
+
+        for (track in document.select("track[src]")) {
+            emitSubtitle(
+                rawUrl = track.attr("src"),
+                rawLabel = track.attr("label"),
+                langCode = track.attr("srclang")
+            )
         }
 
         return true
